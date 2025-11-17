@@ -1,0 +1,984 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>أداة إنشاء العروض الفنية | Daad</title>
+    <!-- تحميل Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- مكتبة إنشاء QR Code -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
+
+    <style>
+        /* ===================================================================
+           CSS STYLES
+           =================================================================== */
+
+        /* الألوان والثوابت */
+        :root {
+            --dark-primary: #501323;
+            --dark-secondary: #3E0F1C;
+            --accent-gold: #D5C5A0;
+            --text-light: #F2E8D8;
+            --highlight-green: #10B981;
+            --highlight-orange: #F59E0B;
+            --text-contrast: #E0D6BC;
+            --panel: #1b1416; /* لوحة الخلفية للعناصر */
+            --muted: #bfb0a0; /* لون النص الثانوي */
+            --card-border: rgba(217, 202, 168, 0.12);
+        }
+
+        /* الإعدادات الأساسية */
+        * { box-sizing: border-box; }
+        html, body { height: 100%; }
+        body {
+            margin: 0;
+            background: var(--dark-primary);
+            color: var(--text-light);
+            font-family: "Cairo", sans-serif;
+            -webkit-font-smoothing: antialiased;
+            background-size: cover;
+            transition: background-color 0.5s ease;
+        }
+
+        /* رسائل النظام */
+        .system-message {
+            position: fixed; top: 10px; right: 10px; z-index: 1000;
+            padding: 12px 20px; border-radius: 8px;
+            background-color: var(--highlight-green); color: #1b1416;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+            opacity: 0; visibility: hidden; transition: opacity 0.3s, visibility 0.3s;
+        }
+        .system-message.active { opacity: 1; visibility: visible; }
+
+        /* الأزرار العامة */
+        .btn {
+            padding: 10px 18px; border-radius: 8px; font-weight: 600;
+            transition: all 0.2s; cursor: pointer; border: none;
+            display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+        }
+        .btn:hover { filter: brightness(1.1); }
+        .btn.primary { background-color: var(--accent-gold); color: #1b1416; }
+        .btn.add { background-color: var(--highlight-green); color: #1b1416; }
+        .btn.delete { background-color: #E53E3E; color: white; }
+        .btn.edit { background-color: var(--dark-secondary); color: var(--accent-gold); border: 1px solid var(--accent-gold); }
+        .btn.print { background-color: #007bff; color: white; }
+        .btn.small { padding: 6px 10px; font-size: 14px; }
+
+        /* البطاقات/الأشهر */
+        .controls { display: flex; gap: 12px; justify-content: center; align-items: center; margin-bottom: 14px; }
+        .grid-wrapper {
+            display: grid; gap: 24px; padding: 20px;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+        }
+        .month-card {
+            background-color: var(--panel); border: 1px solid var(--card-border);
+            border-radius: 12px; padding: 16px; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
+            display: flex; flex-direction: column;
+        }
+        .card-header {
+            display: flex; justify-content: space-between; align-items: center;
+            border-bottom: 2px solid var(--dark-secondary); padding-bottom: 10px; margin-bottom: 10px;
+        }
+        .card-header h2 { font-size: 18px; font-weight: 700; margin: 0; color: var(--accent-gold); cursor: pointer; }
+        .card-actions { display: flex; gap: 8px; }
+
+        /* قائمة الخدمات داخل الشهر */
+        .service-list { display: flex; flex-direction: column; gap: 8px; flex-grow: 1; }
+        .service-row {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.02);
+            transition: background-color 0.2s;
+        }
+        .service-row:hover { background: rgba(255, 255, 255, 0.08); }
+        .service-left { display: flex; align-items: center; gap: 10px; }
+        input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent-gold); transform: scale(1.05); }
+        .service-label { margin: 0; color: var(--text-light); font-size: 15px; text-align: right; font-weight: 500;}
+
+        /* مودال (نافذة منبثقة) */
+        .modal {
+            position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+            background: rgba(0, 0, 0, 0.75); z-index: 200;
+        }
+        .modal.hidden { display: none; }
+        .modal-card {
+            width: 95%; max-width: 680px; background: var(--panel);
+            padding: 24px; border-radius: 16px; border: 1px solid var(--card-border);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+            transform: scale(0.95); opacity: 0; transition: all 0.3s ease-out;
+            max-height: 90vh; /* تحديد أقصى ارتفاع */
+            display: flex; flex-direction: column;
+        }
+        .modal:not(.hidden) .modal-card { transform: scale(1); opacity: 1; }
+        .modal-header {
+            display: flex; justify-content: space-between; align-items: center;
+            border-bottom: 1px solid var(--dark-secondary); padding-bottom: 15px; margin-bottom: 20px;
+            flex-shrink: 0; /* منع الهيدر من الانكماش */
+        }
+        .modal-header h3 { font-size: 22px; margin: 0; color: var(--accent-gold); }
+        
+        .modal-body {
+            overflow-y: auto; /* إضافة سكرول عند الحاجة */
+        }
+
+        /* حقول الإدخال داخل المودال */
+        .modal-body label {
+            display: block; margin-top: 15px; margin-bottom: 6px; font-weight: 600; font-size: 15px; color: var(--muted);
+        }
+        .modal-body input[type="text"], .modal-body textarea, .modal-body select {
+            width: 100%; padding: 10px 12px; border-radius: 8px;
+            border: 1px solid var(--dark-secondary); background: var(--dark-secondary);
+            color: var(--text-light); font-size: 16px; resize: vertical;
+            transition: border-color 0.2s;
+        }
+        .modal-body input:focus, .modal-body textarea:focus, .modal-body select:focus {
+            outline: none; border-color: var(--accent-gold);
+        }
+        .modal-actions {
+            display: flex; justify-content: flex-end; gap: 10px; margin-top: 25px;
+            flex-shrink: 0; /* منع الفوتر من الانكماش */
+        }
+        .modal-actions .btn { min-width: 100px; }
+
+        /* لا طباعة للعناصر غير الضرورية */
+        @media print {
+            .no-print { display: none !important; }
+            .grid-wrapper { grid-template-columns: 1fr; }
+            body { background: white !important; color: black !important; }
+        }
+    </style>
+
+    <script>
+        // ===================================================================
+        // JAVASCRIPT: Logic and State Management
+        // ===================================================================
+
+        // ========== Config & defaults (الإعدادات والافتراضيات) ==========
+        const STORAGE_KEY = 'daad_proposal_v5'; // مفتاح تخزين جديد وموثوق
+        let state = {
+            months: [], // [{ id: 'm1', title: 'الشهر 1', tasks: [...] }]
+            // بيانات العميل المضافة حديثاً
+            clientInfo: { 
+                name: '', 
+                businessType: '', 
+                strategyGoal: '',
+                targetAudience: '',
+                preferredChannels: '',
+                budgetRange: '',
+                challenges: '',
+                additionalInfo: ''
+            }
+        };
+
+        const DEFAULT_SERVICES = [
+            { key: 'salla_zid', text: 'انشاء سلة / زد' },
+            { key: 'wordpress', text: 'انشاء ووردبرس' },
+            { key: 'ui_ux', text: 'UI/UX - تعديل' },
+            { key: 'mb', text: 'Media Buying (اداره الحملات الاعلانيه)' },
+            { key: 'seo', text: 'SEO (تحسين محركات البحث)' },
+            { key: 'social', text: 'Social (إدارة منصات التواصل)' },
+            { key: 'cro', text: 'CRO (تحسين معدل التحويل)' },
+            { key: 'landing_page', text: 'Landing Page (صفحة هبوط)' },
+            { key: 'branding', text: 'Branding (تطوير هوية العلامة)' }
+        ];
+
+        // *** هام: تحويل بيانات الخدمات الطويلة إلى دوال (Functions) ***
+        // هذا يسمح بإدخال بيانات العميل ديناميكياً
+        const serviceDetails = {
+            salla_zid: (clientInfo) => ({
+                title: `خطة عمل تصميم ${clientInfo.businessType || 'الموقع الإلكتروني'} (سلة / زد) لـ ${clientInfo.name || 'العميل'}`,
+                html: `<ol>
+                           <li><strong>تحليل الاحتياجات وتحديد الأهداف:</strong><p>سنبدأ بدراسة أهداف شركتكم والجمهور المستهدف <strong>(${clientInfo.targetAudience || 'المحدد'})</strong> بدقة لتحقيق <strong>(${clientInfo.strategyGoal || 'الهدف'})</strong>.</p></li>
+                           <li><strong>تنفيذ المتجر وفق الاتفاق:</strong><p>سيتم تطوير المتجر...</p></li>
+                       </ol>`
+            }),
+            wordpress: (clientInfo) => ({
+                title: `خطة عمل تصميم الموقع الإلكتروني (WordPress) لـ ${clientInfo.name || 'العميل'}`,
+                html: `<ol><li><strong>تحليل...</strong><p>...</p></li></ol>`
+            }),
+            ui_ux: (clientInfo) => ({
+                title: `خطة عمل تصميم الهيكل العام وتجربة المستخدم (UX/UI) لـ ${clientInfo.name || 'العميل'}`,
+                html: `<ol><li><strong>تحليل...</strong><p>...</p></li></ol>`
+            }),
+            mb: (clientInfo) => ({
+                title: `خطة عمل إدارة الحملات الإعلانية (Media Buying) لـ ${clientInfo.name || 'العميل'}`,
+                html: `<ol>
+                           <li><strong>تحليل الحسابات الإعلانية:</strong><p>سنقوم بمراجعة وتحليل الحسابات الإعلانية الحالية لـ <strong>(${clientInfo.name || 'العميل'})</strong> لتقييم الأداء.</p></li>
+                           <li><strong>دراسة السوق والمنافسين:</strong><p>إجراء دراسة شاملة للسوق المستهدف لفهم توجهات <strong>(${clientInfo.targetAudience || 'الجمهور'})</strong> واحتياجاتهم، مع تحليل المنافسين في مجال <strong>(${clientInfo.businessType || 'النشاط'})</strong>.</p></li>
+                           <li><strong>اختيار المنصات الإعلانية:</strong><p>تحديد القنوات <strong>(مثل ${clientInfo.preferredChannels || 'المفضلة'})</strong> وفق نتائج دراسة السوق.</p></li>
+                           <li><strong>تتبع الحملات وتحليل النتائج:</strong><p>سيتم تحليل سلوك الزوار ونتائج الحملات لتحقيق هدفكم <strong>(${clientInfo.strategyGoal || 'الأساسي'})</strong>.</p></li>
+                           <li><strong>إعادة الاستهداف:</strong><p>توسيع نطاق الحملات الناجحة عبر زيادة الميزانية <strong>(ضمن النطاق ${clientInfo.budgetRange || 'المحدد'})</strong>.</p></li>
+                       </ol>`
+            }),
+            seo: (clientInfo) => ({
+                title: `خطة عمل تحسين محركات البحث (SEO) لـ ${clientInfo.name || 'العميل'}`,
+                html: `<ol><li><strong>تحليل...</strong><p>...</p></li></ol>`
+            }),
+            social: (clientInfo) => ({
+                title: `خطة عمل إدارة منصات التواصل الاجتماعي لـ ${clientInfo.name || 'العميل'}`,
+                html: `<ol>
+                           <li><strong>إنشاء محتوى تسويقي موجه:</strong><p>تطوير محتوى بصري وكتابي مخصص لتعزيز تواجد <strong>(${clientInfo.name || 'العميل'})</strong>، يستهدف <strong>(${clientInfo.targetAudience || 'الجمهور'})</strong> على القنوات <strong>(${clientInfo.preferredChannels || 'المفضلة'})</strong>.</p></li>
+                           <li><strong>استراتيجية إدارة المحتوى:</strong><p>إعداد استراتيجية متكاملة لإدارة الحسابات، تهدف إلى تحقيق <strong>(${clientInfo.strategyGoal || 'الهدف'})</strong>.</p></li>
+                           <li><strong>إنتاج وتصميم المحتوى:</strong>
+                               <ul>
+                                   <li>15 تصميم جرافيك.</li>
+                                   <li>فيديوهات سلايد أو مونتاج (2 فيديو).</li>
+                                   <li>نشر 3 مقاطع Reels.</li>
+                               </ul>
+                           </li>
+                       </ol>`
+            }),
+            cro: (clientInfo) => ({
+                title: `خطة عمل تحسين معدلات التحويل (CRO) لـ ${clientInfo.name || 'العميل'}`,
+                html: `<ol><li><strong>تحليل...</strong><p>...</p></li></ol>`
+            }),
+            landing_page: (clientInfo) => ({
+                title: `خطة عمل تصميم وتحسين صفحة الهبوط (Landing Page) لـ ${clientInfo.name || 'العميل'}`,
+                html: `<ol>
+                           <li><strong>تحليل أهداف الصفحة:</strong><p>دراسة أهداف الصفحة بدقة: سواء كانت <strong>(${clientInfo.strategyGoal || 'الهدف'})</strong> أو جمع البيانات. تحليل <strong>(${clientInfo.targetAudience || 'الجمهور'})</strong>.</p></li>
+                           <li><strong>تحسين المحتوى والإقناع النفسي:</strong><p>كتابة نصوص تسويقية فعالة ترتكز على مبادئ الإقناع لـ <strong>(${clientInfo.name || 'العميل'})</strong>.</p></li>
+                       </ol>`
+            }),
+            branding: (clientInfo) => ({
+                title: `خطة عمل تطوير الهوية والعلامة التجارية (Branding) لـ ${clientInfo.name || 'العميل'}`,
+                html: `<ol><li><strong>تحليل...</strong><p>...</p></li></ol>`
+            })
+        };
+
+
+        let currentModalContext = { monthIndex: -1, taskIndex: -1, isGlobal: false };
+
+        // ========== Utility Functions (دوال مساعدة) ==========
+
+        function escapeHtml(unsafe) {
+            if (typeof unsafe !== 'string') return '';
+            return unsafe.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":"&#039;"}[c]));
+        }
+        function generateUniqueId() { return 't' + Date.now().toString(36) + Math.random().toString(36).substr(2, 5); }
+        function showSystemMessage(message) {
+            const msgElement = document.getElementById('system-message');
+            if (!msgElement) return;
+            msgElement.textContent = message;
+            msgElement.classList.add('active');
+            setTimeout(() => { msgElement.classList.remove('active'); }, 3000);
+        }
+
+        // ========== Local Storage (التخزين المحلي) ==========
+
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            } catch (e) {
+                console.error("خطأ في حفظ الحالة:", e);
+                showSystemMessage("خطأ: لم نتمكن من حفظ البيانات.");
+            }
+        }
+
+        function loadState() {
+            try {
+                const storedState = localStorage.getItem(STORAGE_KEY);
+                if (storedState) {
+                    const loadedState = JSON.parse(storedState);
+                    if (loadedState && Array.isArray(loadedState.months)) state = loadedState;
+                    // *** التأكد من وجود بيانات العميل ***
+                    if (!state.clientInfo) {
+                        state.clientInfo = { name: '', businessType: '', strategyGoal: '', targetAudience: '', preferredChannels: '', budgetRange: '', challenges: '', additionalInfo: '' };
+                    }
+                }
+            } catch (e) {
+                console.error("خطأ في تحميل الحالة:", e);
+                state = { months: [], clientInfo: { name: '', businessType: '', strategyGoal: '', targetAudience: '', preferredChannels: '', budgetRange: '', challenges: '', additionalInfo: '' } };
+            }
+
+            if (state.months.length === 0) {
+                state.months.push({
+                    id: generateUniqueId(),
+                    title: 'الشهر 1',
+                    autoTitle: true,
+                    tasks: DEFAULT_SERVICES.map(s => ({ ...s, id: generateUniqueId(), isChecked: false, desc: '', items: [] }))
+                });
+            }
+        }
+
+        // ========== Render Functions (دوال العرض) ==========
+
+        // دالة إنشاء بطاقة الخدمة داخل الشهر
+        function createServiceRow(monthIndex, taskIndex, task) {
+            const row = document.createElement('div');
+            row.className = 'service-row';
+            row.setAttribute('data-task-id', task.id);
+
+            const left = document.createElement('div');
+            left.className = 'service-left';
+
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.checked = task.isChecked;
+            checkbox.onchange = () => toggleTask(monthIndex, taskIndex);
+
+            const label = document.createElement('p');
+            label.className = 'service-label';
+            label.textContent = task.text;
+
+            left.appendChild(checkbox);
+            left.appendChild(label);
+
+            const actions = document.createElement('div');
+            actions.className = 'card-actions';
+
+            const btnEdit = document.createElement('button');
+            btnEdit.className = 'btn small edit';
+            btnEdit.innerHTML = 'تعديل';
+            btnEdit.onclick = () => openServiceModal(monthIndex, taskIndex);
+
+            const btnDelete = document.createElement('button');
+            btnDelete.className = 'btn small delete';
+            btnDelete.innerHTML = 'حذف';
+            btnDelete.onclick = () => confirmAndDeleteTask(monthIndex, taskIndex, task.text);
+
+            actions.appendChild(btnEdit);
+            actions.appendChild(btnDelete);
+
+            row.appendChild(left);
+            row.appendChild(actions);
+
+            return row;
+        }
+
+        // دالة إنشاء بطاقة الشهر
+        function createMonthCard(month, monthIndex) {
+            const card = document.createElement('div');
+            card.className = 'month-card';
+
+            const header = document.createElement('div');
+            header.className = 'card-header';
+            const titleElement = document.createElement('h2');
+            titleElement.textContent = month.title;
+            titleElement.onclick = () => editMonthTitle(monthIndex);
+            const headerActions = document.createElement('div');
+            headerActions.className = 'card-actions';
+            const btnDeleteMonth = document.createElement('button');
+            btnDeleteMonth.className = 'btn small delete';
+            btnDeleteMonth.textContent = 'حذف الشهر';
+            btnDeleteMonth.onclick = () => confirmAndDeleteMonth(monthIndex, month.title);
+            const btnAddService = document.createElement('button');
+            btnAddService.className = 'btn small add';
+            btnAddService.textContent = 'إضافة خدمة';
+            btnAddService.onclick = () => openServiceModal(monthIndex, -1);
+            headerActions.appendChild(btnAddService);
+            headerActions.appendChild(btnDeleteMonth);
+            header.appendChild(titleElement);
+            header.appendChild(headerActions);
+
+            const serviceList = document.createElement('div');
+            serviceList.className = 'service-list';
+            month.tasks.forEach((task, taskIndex) => {
+                serviceList.appendChild(createServiceRow(monthIndex, taskIndex, task));
+            });
+
+            card.appendChild(header);
+            card.appendChild(serviceList);
+            return card;
+        }
+
+        // دالة إعادة رسم شبكة الأشهر بالكامل
+        function renderMonthsGrid() {
+            const grid = document.getElementById('monthsGrid');
+            if (!grid) return;
+            grid.innerHTML = '';
+            state.months.forEach((month, index) => {
+                grid.appendChild(createMonthCard(month, index));
+            });
+        }
+
+
+        // ========== Event Handlers & Core Logic (معالجات الأحداث والمنطق الأساسي) ==========
+
+        function addMonth() {
+            const newIndex = state.months.length + 1;
+            const newMonth = {
+                id: generateUniqueId(),
+                title: `الشهر ${newIndex}`,
+                autoTitle: true,
+                tasks: DEFAULT_SERVICES.map(s => ({ ...s, id: generateUniqueId(), isChecked: false, desc: '', items: [] }))
+            };
+            state.months.push(newMonth);
+            saveState();
+            renderMonthsGrid();
+            showSystemMessage(`تمت إضافة الشهر ${newIndex}.`);
+        }
+
+        function toggleTask(monthIndex, taskIndex) {
+            if (state.months[monthIndex] && state.months[monthIndex].tasks[taskIndex]) {
+                const task = state.months[monthIndex].tasks[taskIndex];
+                task.isChecked = !task.isChecked;
+                saveState();
+                renderMonthsGrid();
+            }
+        }
+
+        function deleteTask(monthIndex, taskIndex) {
+            if (state.months[monthIndex] && state.months[monthIndex].tasks.length > taskIndex) {
+                state.months[monthIndex].tasks.splice(taskIndex, 1);
+                saveState();
+                renderMonthsGrid();
+                showSystemMessage('تم حذف الخدمة بنجاح.');
+            }
+        }
+
+        function deleteMonth(monthIndex) {
+            if (state.months.length > monthIndex) {
+                state.months.splice(monthIndex, 1);
+                state.months.forEach((month, idx) => {
+                    if (month.autoTitle) { month.title = `الشهر ${idx + 1}`; }
+                });
+                saveState();
+                renderMonthsGrid();
+                showSystemMessage('تم حذف الشهر بنجاح.');
+            }
+        }
+
+        function editMonthTitle(monthIndex) {
+            if (!state.months[monthIndex]) return;
+            const newTitle = window.prompt(`تعديل عنوان الشهر الحالي:`, state.months[monthIndex].title);
+            if (newTitle !== null && newTitle.trim() !== "") {
+                state.months[monthIndex].title = newTitle.trim();
+                state.months[monthIndex].autoTitle = false;
+                saveState();
+                renderMonthsGrid();
+                showSystemMessage('تم تحديث عنوان الشهر.');
+            }
+        }
+
+        // إنشاء زرار بديل لـ confirm()
+        function createCustomConfirm(message, onConfirm) {
+            const existingModal = document.getElementById('confirmModal');
+            if (existingModal) existingModal.remove();
+            const modal = document.createElement('div');
+            modal.id = 'confirmModal';
+            modal.className = 'modal';
+            modal.innerHTML = `
+                <div class="modal-card max-w-sm">
+                    <h3 class="text-xl text-center" style="color:#E53E3E;">تأكيد الحذف</h3>
+                    <p class="text-center my-4 text-text-light">${message}</p>
+                    <div class="modal-actions justify-center">
+                        <button id="confirmCancel" class="btn small primary">إلغاء</button>
+                        <button id="confirmDelete" class="btn small delete">حذف</button>
+                    </div>
+                </div>
+            `;
+            document.body.appendChild(modal);
+            const close = () => modal.remove();
+            document.getElementById('confirmCancel').onclick = close;
+            document.getElementById('confirmDelete').onclick = () => {
+                close();
+                onConfirm();
+            };
+        }
+
+        function confirmAndDeleteTask(monthIndex, taskIndex, taskTitle) {
+            createCustomConfirm(`هل أنت متأكد من حذف الخدمة **${escapeHtml(taskTitle)}**؟`, () => deleteTask(monthIndex, taskIndex));
+        }
+
+        function confirmAndDeleteMonth(monthIndex, monthTitle) {
+            createCustomConfirm(`هل أنت متأكد من حذف الشهر **${escapeHtml(monthTitle)}** بالكامل؟`, () => deleteMonth(monthIndex));
+        }
+
+        // ========== Modal (نافذة التعديل/الإضافة) ==========
+
+        function openServiceModal(monthIndex, taskIndex) {
+            const modal = document.getElementById('modal');
+            const modalTitle = document.getElementById('modalTitle');
+            const svcName = document.getElementById('svcName');
+            const svcDesc = document.getElementById('svcDesc');
+            const svcItems = document.getElementById('svcItems');
+            const btnSaveService = document.getElementById('btnSaveService');
+
+            currentModalContext = { monthIndex, taskIndex, isGlobal: false };
+            let task;
+
+            if (taskIndex !== -1) {
+                task = state.months[monthIndex].tasks[taskIndex];
+                modalTitle.textContent = `تعديل خدمة: ${task.text}`;
+                svcName.value = task.text;
+                svcDesc.value = task.desc || '';
+                svcItems.value = task.items ? task.items.join('\n') : '';
+                btnSaveService.textContent = 'حفظ التعديلات';
+            } else {
+                modalTitle.textContent = 'إضافة خدمة جديدة';
+                svcName.value = '';
+                svcDesc.value = '';
+                svcItems.value = '';
+                btnSaveService.textContent = 'إضافة الخدمة';
+                if (monthIndex === -1) {
+                    currentModalContext.isGlobal = true;
+                    modalTitle.textContent = 'إضافة خدمة عامة جديدة';
+                }
+            }
+            modal.classList.remove('hidden');
+        }
+
+        function saveService() {
+            const modal = document.getElementById('modal');
+            const svcName = document.getElementById('svcName').value.trim();
+            const svcDesc = document.getElementById('svcDesc').value.trim();
+            const svcItems = document.getElementById('svcItems').value.trim();
+
+            if (!svcName) { showSystemMessage('يجب إدخال اسم للخدمة.'); return; }
+
+            const itemsArray = svcItems.split('\n').map(item => item.trim()).filter(item => item.length > 0);
+            const { monthIndex, taskIndex, isGlobal } = currentModalContext;
+            const newOrUpdatedTask = { text: svcName, isChecked: true, desc: svcDesc, items: itemsArray };
+
+            if (taskIndex !== -1) {
+                const existingTask = state.months[monthIndex].tasks[taskIndex];
+                Object.assign(existingTask, newOrUpdatedTask);
+                showSystemMessage('تم تحديث الخدمة بنجاح.');
+            } else if (isGlobal) {
+                state.months.forEach(month => {
+                    month.tasks.push({ ...newOrUpdatedTask, id: generateUniqueId() });
+                });
+                showSystemMessage('تمت إضافة الخدمة لجميع الأشهر.');
+            } else {
+                if (state.months[monthIndex]) {
+                    state.months[monthIndex].tasks.push({ ...newOrUpdatedTask, id: generateUniqueId() });
+                    showSystemMessage('تمت إضافة الخدمة للشهر بنجاح.');
+                }
+            }
+            saveState();
+            renderMonthsGrid();
+            modal.classList.add('hidden');
+        }
+
+        function closeModal() { document.getElementById('modal').classList.add('hidden'); }
+
+
+        // ========== Client Info Modal (نافذة بيانات العميل) ==========
+
+        function openClientInfoModal() {
+            const clientModal = document.getElementById('clientInfoModal');
+            // *** ملء الحقول الجديدة ***
+            document.getElementById('clientName').value = state.clientInfo.name || '';
+            document.getElementById('clientBusinessType').value = state.clientInfo.businessType || '';
+            document.getElementById('clientStrategyGoal').value = state.clientInfo.strategyGoal || '';
+            document.getElementById('clientTargetAudience').value = state.clientInfo.targetAudience || '';
+            document.getElementById('clientPreferredChannels').value = state.clientInfo.preferredChannels || '';
+            document.getElementById('clientBudgetRange').value = state.clientInfo.budgetRange || '';
+            document.getElementById('clientChallenges').value = state.clientInfo.challenges || '';
+            document.getElementById('clientAdditionalInfo').value = state.clientInfo.additionalInfo || '';
+            
+            clientModal.classList.remove('hidden');
+        }
+
+        function closeClientInfoModal() {
+            document.getElementById('clientInfoModal').classList.add('hidden');
+        }
+
+        function saveClientInfo() {
+            // *** حفظ الحقول الجديدة ***
+            state.clientInfo.name = document.getElementById('clientName').value.trim();
+            state.clientInfo.businessType = document.getElementById('clientBusinessType').value.trim();
+            state.clientInfo.strategyGoal = document.getElementById('clientStrategyGoal').value.trim();
+            state.clientInfo.targetAudience = document.getElementById('clientTargetAudience').value.trim();
+            state.clientInfo.preferredChannels = document.getElementById('clientPreferredChannels').value.trim();
+            state.clientInfo.budgetRange = document.getElementById('clientBudgetRange').value.trim();
+            state.clientInfo.challenges = document.getElementById('clientChallenges').value.trim();
+            state.clientInfo.additionalInfo = document.getElementById('clientAdditionalInfo').value.trim();
+
+            saveState();
+            closeClientInfoModal();
+            showSystemMessage('تم حفظ بيانات العميل.');
+        }
+
+        // ========== Print/Export (الطباعة/التصدير) ==========
+
+        // *** تم التحديث: هذه الدالة هي الحل لمشكلتك ***
+        // هي تنشئ HTML كاملاً وترسله إلى نافذة جديدة
+        function exportProposal() {
+            saveState(); // حفظ آخر التغييرات
+
+            const client = state.clientInfo;
+            const months = state.months;
+
+            // 1. بناء CSS للطباعة
+            const printStyles = `
+                <style>
+                    /* الأنماط المأخوذة من الكود الذي أرسلته */
+                    :root {
+                        --dark-primary: #501323; --dark-secondary: #3E0F1C; --accent-gold: #D5C5A0;
+                        --text-light: #F2E8D8; --text-contrast: #E0D6BC;
+                    }
+                    body {
+                        font-family: 'Cairo', sans-serif; background-color: var(--dark-primary);
+                        color: var(--text-light); margin: 0; padding: 0; direction: rtl;
+                        -webkit-print-color-adjust: exact !important;
+                        print-color-adjust: exact !important;
+                    }
+                    .container { max-width: 800px; margin: 0 auto; padding: 30px; background-color: var(--dark-primary); width: 100%; box-sizing: border-box; }
+                    .header-print { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid var(--text-contrast); padding-bottom: 10px; margin-bottom: 20px; }
+                    .header-print h1 { color: var(--text-contrast); font-size: 28px; margin: 0; font-weight: 700; }
+                    .header-print img { height: 40px; width: auto; }
+                    
+                    /* ملخص المشروع (بيانات العميل) */
+                    .client-info-section { background: var(--dark-secondary); padding: 15px; border-radius: 8px; margin-bottom: 30px; border-left: 5px solid var(--accent-gold); }
+                    .section-title { color: var(--accent-gold); font-size: 22px; margin-top: 0; margin-bottom: 15px; border-bottom: 1px dashed var(--text-contrast); padding-bottom: 5px; }
+                    .client-info-list { list-style: none; padding: 0; margin: 0; }
+                    .client-info-list li { margin-bottom: 8px; font-size: 15px; color: var(--text-light); }
+                    .client-info-list li strong { color: var(--accent-gold); margin-left: 8px; }
+
+                    /* الخطة الزمنية (Roadmap) */
+                    .roadmap-section { background: var(--dark-secondary); padding: 15px; border-radius: 8px; margin-bottom: 30px; }
+                    .roadmap-list { list-style: none; padding: 0; margin: 0; }
+                    .roadmap-item { display: flex; margin-bottom: 10px; font-size: 15px; }
+                    .roadmap-month { color: var(--accent-gold); font-weight: 700; min-width: 100px; }
+                    .roadmap-services { color: var(--text-contrast); }
+
+                    /* الالتزامات التفصيلية */
+                    .month-proposal-section { margin-bottom: 30px; }
+                    .month-title { font-size: 24px; color: var(--accent-gold); margin-top: 0; margin-bottom: 15px; padding-bottom: 5px; border-bottom: 2px dashed rgba(255,255,255,0.1); }
+                    .service-commitment { margin-bottom: 25px; padding: 15px; background: var(--dark-secondary); border-radius: 8px; border-right: 4px solid var(--accent-gold); }
+                    .service-commitment h2 { font-size: 18px; color: var(--text-light); margin-top: 0; margin-bottom: 10px; font-weight: 600; }
+                    .service-commitment p, .service-commitment ol, .service-commitment ul { font-size: 15px; line-height: 1.6; margin: 0 0 8px 0; color: var(--text-contrast); padding-right: 15px; }
+                    .service-commitment ol, .service-commitment ul { padding-right: 30px; }
+                    .service-commitment ol li, .service-commitment ul li { margin-bottom: 5px; }
+                    .service-commitment strong { color: var(--accent-gold); } /* لتمييز النص داخل الفقرات */
+
+                    .footer-print { text-align: center; margin-top: 40px; padding-top: 20px; border-top: 2px solid var(--text-contrast); color: var(--text-contrast); font-size: 14px; }
+                    .qr-footer img { background: white; padding: 5px; border-radius: 5px; }
+                    .no-print { display: block; }
+
+                    @media print {
+                        .no-print { display: none !important; }
+                        body { background: white !important; color: black !important; }
+                        .container { background: white !important; color: black !important; }
+                        .header-print h1, .header-print img { color: #333 !important; }
+                        .header-print { border-bottom-color: #ccc !important; }
+                        .client-info-section, .roadmap-section { background: #f7f7f7 !important; border-color: #eee !important; }
+                        .client-info-list li, .roadmap-services { color: #333 !important; }
+                        .client-info-list li strong, .section-title, .roadmap-month { color: #501323 !important; }
+                        .month-title { color: #501323 !important; }
+                        .service-commitment { background: #fff !important; border: 1px solid #ddd !important; border-right: 4px solid var(--accent-gold) !important; }
+                        .service-commitment h2, .service-commitment p, .service-commitment ol li { color: #333 !important; }
+                        .service-commitment strong { color: #501323 !important; }
+                        .footer-print { border-top-color: #ccc !important; color: #666 !important; }
+                    }
+                </style>
+            `;
+
+            // 2. بناء الهيدر
+            let htmlContent = `
+                <div class="container">
+                    <div class="header-print">
+                        <h1>عرض فني للخدمات المختارة</h1>
+                        <img src="https://i.ibb.co/fz5m8DNf/imgi-102-cropped-cropped-logo-daad-2000x2000-1-1-700x700-removebg-preview.png" alt="Daad Logo" onerror="this.onerror=null; this.src='https://placehold.co/100x40/501323/D5C5A0?text=DAAD';">
+                    </div>
+                    <p style="text-align: center; margin-bottom: 30px; color: #F2E8D8;">يشمل هذا العرض الفني تفاصيل خطط العمل والالتزامات الخاصة بالخدمات التي تم اختيارها، مقسمة حسب الخطة الزمنية (الأشهر).</p>
+            `;
+
+            // 3. بناء ملخص المشروع (بيانات العميل)
+            htmlContent += `
+                <div class="client-info-section">
+                    <h2 class="section-title">ملخص المشروع</h2>
+                    <ul class="client-info-list">
+                        <li><strong>المشروع:</strong> ${escapeHtml(client.name || '...')}</li>
+                        <li><strong>مجال النشاط:</strong> ${escapeHtml(client.businessType || '...')}</li>
+                        <li><strong>الهدف الأساسي:</strong> ${escapeHtml(client.strategyGoal || '...')}</li>
+                        <li><strong>الجمهور المستهدف:</strong> ${escapeHtml(client.targetAudience || '...')}</li>
+                        <li><strong>القنوات المفضلة:</strong> ${escapeHtml(client.preferredChannels || '...')}</li>
+                        <li><strong>الميزانية الشهرية:</strong> ${escapeHtml(client.budgetRange || '...')}</li>
+                        <li><strong>أهم التحديات:</strong> ${escapeHtml(client.challenges || '...')}</li>
+                        <li><strong>معلومات إضافية:</strong> ${escapeHtml(client.additionalInfo || '...')}</li>
+                    </ul>
+                </div>
+            `;
+
+            // 4. بناء الخطة الزمنية (Roadmap)
+            htmlContent += `<div class="roadmap-section"><h2 class="section-title">الخطة الزمنية (Roadmap)</h2><ul class="roadmap-list">`;
+            let servicesExist = false;
+            months.forEach((month) => {
+                const selectedTasks = month.tasks.filter(t => t.isChecked);
+                if (selectedTasks.length > 0) {
+                    servicesExist = true;
+                    htmlContent += `<li class="roadmap-item">
+                        <span class="roadmap-month">${escapeHtml(month.title)}:</span>
+                        <span class="roadmap-services">${selectedTasks.map(t => escapeHtml(t.text)).join('، ')}</span>
+                    </li>`;
+                }
+            });
+            htmlContent += `</ul></div>`;
+
+            // 5. بناء الالتزامات التفصيلية
+            if (servicesExist) {
+                months.forEach((month) => {
+                    const selectedTasks = month.tasks.filter(t => t.isChecked);
+                    if (selectedTasks.length > 0) {
+                        htmlContent += `<div class="month-proposal-section"><h2 class="month-title">خطة العمل التفصيلية: ${escapeHtml(month.title)}</h2>`;
+                        selectedTasks.forEach(s => {
+                            // التحقق إذا كانت الخدمة لها دالة ديناميكية
+                            const detailGenerator = serviceDetails[s.key];
+                            let details;
+                            if (typeof detailGenerator === 'function') {
+                                details = detailGenerator(client);
+                            } else {
+                                // Fallback لخدمة مخصصة أو خدمة ليس لها دالة
+                                details = { title: s.text, html: '' };
+                            }
+
+                            htmlContent += `<div class="service-commitment">`;
+                            // استخدام العنوان من الدالة، أو اسم الخدمة
+                            htmlContent += `<h2>${escapeHtml(details.title)}</h2>`;
+
+                            // إذا أدخل المستخدم وصفاً مخصصاً
+                            if (s.desc) {
+                                htmlContent += `<p>${escapeHtml(s.desc)}</p>`;
+                            }
+
+                            // إذا أدخل المستخدم بنوداً مخصصة (لها الأولوية)
+                            if (Array.isArray(s.items) && s.items.length > 0) {
+                                htmlContent += '<ol>';
+                                s.items.forEach(it => htmlContent += `<li>${escapeHtml(it)}</li>`);
+                                htmlContent += '</ol>';
+                            } else if (details.html) {
+                                // إذا لم توجد بنود مخصصة، استخدم الـ HTML من الدالة
+                                htmlContent += details.html;
+                            } else if (!s.desc) {
+                                // إذا لم يوجد أي شيء
+                                htmlContent += `<p style="color:#bfb0a0">لا توجد بنود إضافية أو وصف تفصيلي مُحدد.</p>`;
+                            }
+                            htmlContent += `</div>`;
+                        });
+                        htmlContent += `</div>`;
+                    }
+                });
+            } else {
+                htmlContent += `<p style="text-align:center;color:#E0D6BC; margin-top: 50px;">لم يتم اختيار أي خدمات لعرضها.</p>`;
+            }
+
+            // 6. بناء التذييل وزر الطباعة
+            let qrCode = '';
+            try {
+                const qr = qrcode(0, 'L'); 
+                qr.addData('https://linktr.ee/daad_agency_official'); // رابط افتراضي
+                qr.make();
+                qrCode = qr.createImgTag(4, 8); 
+            } catch(e) { console.error("QR Code failed", e); }
+
+            htmlContent += `
+                    <div class="footer-print">
+                        <div class="qr-footer">
+                            <p>تواصل معنا - DAAD Agency</p>
+                            ${qrCode}
+                        </div>
+                    </div>
+                    <div class="no-print" style="text-align: center; margin-top: 30px;">
+                        <button onclick="window.print()" class="btn print" style="background-color: #D5C5A0; color: #501323;">
+                            حفظ كـ PDF / طباعة
+                        </button>
+                    </div>
+                </div>
+            `;
+            
+            // 7. فتح النافذة الجديدة
+            const newWindow = window.open();
+            newWindow.document.open();
+            newWindow.document.write(`
+                <html lang="ar" dir="rtl">
+                <head>
+                    <meta charset="UTF-8">
+                    <title>عرض فني - ${escapeHtml(client.name || 'عميل جديد')}</title>
+                    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
+                    ${printStyles}
+                </head>
+                <body>
+                    ${htmlContent}
+                </body>
+                </html>
+            `);
+            newWindow.document.close();
+        }
+
+        // -------------------------------------------------------------------
+        // 7. تهيئة التطبيق (Initialization)
+        // -------------------------------------------------------------------
+
+        function selectManualMode() {
+            const landing = document.getElementById('home-view');
+            landing.classList.add('opacity-0', 'pointer-events-none');
+            setTimeout(() => { landing.classList.add('hidden'); }, 500);
+            document.getElementById('app-view').classList.remove('hidden');
+            renderMonthsGrid();
+        }
+
+        function selectAssistantMode() {
+            selectManualMode();
+            openClientInfoModal();
+        }
+
+        // ربط الأحداث العامة بعد تحميل DOM
+        document.addEventListener('DOMContentLoaded', () => {
+            loadState();
+
+            // ربط الأزرار الرئيسية
+            document.getElementById('btnAddMonth').onclick = addMonth;
+            document.getElementById('btnAddServiceGlobal').onclick = () => openServiceModal(-1, -1);
+            document.getElementById('btnExport').onclick = exportProposal; // *** تم الإصلاح ***
+
+            // ربط أزرار المودال (نافذة الخدمة)
+            document.getElementById('modalClose').onclick = closeModal;
+            document.getElementById('btnSaveService').onclick = saveService;
+
+            // ربط أزرار مودال بيانات العميل
+            document.getElementById('clientModalClose').onclick = closeClientInfoModal;
+            document.getElementById('btnSaveClientInfo').onclick = saveClientInfo;
+            document.getElementById('btnEditClientInfo').onclick = openClientInfoModal;
+
+            // ربط أزرار الصفحة الرئيسية
+            document.getElementById('btnManualMode').onclick = selectManualMode;
+            document.getElementById('btnAssistantMode').onclick = selectAssistantMode;
+
+            // إخفاء/إظهار الواجهة بناءً على حالة التحميل
+            if (state.months.length > 0 && (state.clientInfo.name || state.months[0].tasks.some(t => t.isChecked))) {
+                 document.getElementById('home-view').classList.add('hidden');
+                 document.getElementById('app-view').classList.remove('hidden');
+                 renderMonthsGrid();
+            } else {
+                 document.getElementById('app-view').classList.add('hidden');
+            }
+        });
+
+    </script>
+</head>
+<body class="bg-dark-primary text-text-light min-h-screen">
+    <main class="flex-grow max-w-7xl mx-auto w-full">
+
+        <!-- رسالة النظام المؤقتة -->
+        <div id="system-message" class="system-message no-print">تمت العملية بنجاح.</div>
+
+        <!-- 1. شاشة البداية (Home View) -->
+        <div id="home-view" class="flex flex-col items-center justify-center min-h-screen p-8 transition-all duration-500">
+            <div class="max-w-xl w-full p-8 bg-dark-secondary rounded-xl shadow-2xl border border-accent-gold/20 text-center">
+                <img src="https://i.ibb.co/fz5m8DNf/imgi-102-cropped-cropped-logo-daad-2000x2000-1-1-700x700-removebg-preview.png" alt="Daad Logo" class="h-24 w-auto mx-auto mb-4" onerror="this.onerror=null; this.src='https://placehold.co/100x100/3E0F1C/D5C5A0?text=DAAD';">
+                <h1 class="text-4xl font-black text-accent-gold mb-4">أداة إنشاء العروض الفنية</h1>
+                <p class="text-text-contrast mb-8">اختر طريقة العمل لبدء بناء عرضك الفني الخاص بك لعميلك.</p>
+                <div class="flex flex-col space-y-4">
+                    <button id="btnManualMode" class="btn primary text-xl p-4 transition-transform hover:scale-[1.02]">
+                        <span class="text-2xl">✍️</span>
+                        وضع الإدخال اليدوي
+                        <span class="block text-sm font-normal text-dark-primary/70">أضف الأشهر والخدمات بنفسك</span>
+                    </button>
+                    <button id="btnAssistantMode" class="btn add text-xl p-4 transition-transform hover:scale-[1.02]">
+                        <span class="text-2xl">🚀</span>
+                        وضع المساعد السريع
+                        <span class="block text-sm font-normal text-dark-primary/70">ابدأ بإدخال بيانات العميل أولاً</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 2. واجهة التطبيق الرئيسية (App View) -->
+        <div id="app-view" class="py-8 hidden"> <!-- مخفي افتراضياً -->
+            <header class="controls p-4 no-print flex-col sm:flex-row justify-center">
+                <div class="flex gap-3 mb-4 sm:mb-0">
+                    <button id="btnAddMonth" class="btn add"><span class="text-xl">+</span> إضافة شهر جديد</button>
+                    <button id="btnAddServiceGlobal" class="btn primary"><span class="text-xl">⭐</span> إضافة خدمة عامة</button>
+                </div>
+                <div class="flex gap-3">
+                    <button id="btnEditClientInfo" class="btn edit">بيانات العميل 🧑‍💻</button>
+                    <button id="btnExport" class="btn print transition-all hover:bg-blue-600">
+                        <span class="text-xl">📄</span> إنشاء عرض فني / PDF
+                    </button>
+                </div>
+            </header>
+
+            <!-- شبكة الأشهر -->
+            <div id="monthsGrid" class="grid-wrapper">
+                <!-- سيتم ملؤها ديناميكياً بواسطة JavaScript -->
+            </div>
+        </div>
+
+    </main>
+
+    <!-- 3. مودال الإضافة والتعديل (Service Modal) -->
+    <div id="modal" class="modal hidden no-print" role="dialog" aria-modal="true">
+        <div class="modal-card">
+            <header class="modal-header">
+                <h3 id="modalTitle">إضافة خدمة</h3>
+                <button id="modalClose" class="btn small">✕</button>
+            </header>
+            <div class="modal-body">
+                <label>اسم الخدمة</label>
+                <input id="svcName" type="text" />
+                <label>الوصف المختصر (اختياري)</label>
+                <textarea id="svcDesc" rows="3" placeholder="وصف موجز يظهر في العرض الفني"></textarea>
+                <label>بنود الخدمة (أدخل كل بند في سطر جديد)</label>
+                <textarea id="svcItems" rows="5" placeholder="مثال:\n- تصميم ثلاث صفحات رئيسية\n- مراجعتان للتصميم"></textarea>
+            </div>
+            <div class="modal-actions">
+                <button id="btnSaveService" class="btn primary">حفظ الخدمة</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 4. مودال بيانات العميل (Client Info Modal) -->
+    <div id="clientInfoModal" class="modal hidden no-print" role="dialog" aria-modal="true">
+        <div class="modal-card max-w-lg">
+            <header class="modal-header">
+                <h3 class="text-xl font-bold text-accent-gold">بيانات العميل/المشروع</h3>
+                <button id="clientModalClose" class="btn small">✕</button>
+            </header>
+            <!-- *** تم تحديث المودال ليشمل جميع الحقول المطلوبة *** -->
+            <div class="modal-body">
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                    <div>
+                        <label for="clientName">المشروع (اسم العميل)</label>
+                        <input id="clientName" type="text" placeholder="مثال: شيشي">
+                    </div>
+                    <div>
+                        <label for="clientBusinessType">مجال النشاط</label>
+                        <input id="clientBusinessType" type="text" placeholder="مثال: شيشيشي">
+                    </div>
+                </div>
+
+                <label for="clientStrategyGoal">الهدف الأساسي</label>
+                <select id="clientStrategyGoal" class="w-full">
+                    <option value="">اختر الهدف...</option>
+                    <option value="زيادة المبيعات">زيادة المبيعات</option>
+                    <option value="زيادة المتابعين">زيادة المتابعين</option>
+                    <option value="تحسين الوعي بالعلامة التجارية">تحسين الوعي بالعلامة التجارية</option>
+                    <option value="آخر">آخر (سيتم ذكره في المعلومات الإضافية)</option>
+                </select>
+
+                <label for="clientTargetAudience">الجمهور المستهدف</label>
+                <input id="clientTargetAudience" type="text" placeholder="مثال: شيشيشيشسيشيشي">
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                    <div>
+                        <label for="clientPreferredChannels">القنوات المفضلة</label>
+                        <input id="clientPreferredChannels" type="text" placeholder="مثال: شيشيشي">
+                    </div>
+                    <div>
+                        <label for="clientBudgetRange">الميزانية الشهرية</label>
+                        <select id="clientBudgetRange" class="w-full">
+                            <option value="">اختر...</option>
+                            <option value="صغيرة (تحت 5,000)">صغيرة (تحت 5,000)</option>
+                            <option value="متوسطة (5,000 - 15,000)">متوسطة (5,000 - 15,000)</option>
+                            <option value="كبيرة (فوق 15,000)">كبيرة (فوق 15,000)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <label for="clientChallenges">أهم التحديات</label>
+                <textarea id="clientChallenges" rows="2" placeholder="مثال: شسيشيشي"></textarea>
+
+                <label for="clientAdditionalInfo">معلومات إضافية</label>
+                <textarea id="clientAdditionalInfo" rows="2" placeholder="مثال: شيشيشيشسي"></textarea>
+            </div>
+            <div class="modal-actions justify-center">
+                <button id="btnSaveClientInfo" class="btn primary w-full">حفظ البيانات</button>
+            </div>
+        </div>
+    </div>
+</body>
+</html>
